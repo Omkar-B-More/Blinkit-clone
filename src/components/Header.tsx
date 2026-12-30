@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Search,
   ShoppingCart,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   ChevronDown,
   Printer,
+  Sunrise,
   X,
   Phone,
   Package,
@@ -156,6 +158,19 @@ export default function Header({
 
           {/* Action Buttons */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Blinkit Daily Morning Subscription Dashboard Link */}
+            <Link
+              href="/daily"
+              className="flex items-center gap-1.5 bg-[#1C1C1C] hover:bg-black text-amber-300 px-3 py-2 rounded-xl text-xs font-bold shadow-sm transition cursor-pointer"
+              title="Schedule Daily Early-Morning Milk, Bread & Biscuits"
+            >
+              <Sunrise className="w-4 h-4 text-amber-400" />
+              <span className="hidden sm:inline">Daily</span>
+              <span className="bg-amber-400 text-black text-[9px] px-1 py-0.5 rounded font-black hidden xl:inline">
+                6 AM
+              </span>
+            </Link>
+
             {/* Blinkit Print Store Button */}
             <button
               onClick={onOpenPrintStore}

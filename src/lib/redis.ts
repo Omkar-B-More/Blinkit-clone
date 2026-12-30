@@ -1,7 +1,7 @@
 import Redis from 'ioredis';
 import fs from 'fs';
 import path from 'path';
-import { UserProfile, Order } from '@/types';
+import { UserProfile, Order, DailySubscription } from '@/types';
 
 // Storage file for local fallback persistence when standalone Redis server isn't running
 const FALLBACK_DB_PATH = path.join(process.cwd(), '.redis_mock_db.json');
@@ -425,4 +425,50 @@ export async function updateRedisOrderStatus(orderId: string, status: Order['sta
   order.status = status;
   await redis.set(`order:${order.id}`, JSON.stringify(order));
   return order;
+}
+
+// --- DAILY MORNING SUBSCRIPTION REDIS HELPERS ---
+export async function saveRedisSubscription(subscription: DailySubscription): Promise<void> {
+  await redis.set(`subscription:${subscription.id}`, JSON.stringify(subscription));
+
+  const existingIds = await redis.lrange(`user:${subscription.userId}:subscriptions`, 0, 100);
+  if (!existingIds.includes(subscription.id)) {
+    await redis.lpush(`user:${subscription.userId}:subscriptions`, subscription.id);
+  }
+
+  const globalIds = await redis.lrange(`store:subscriptions:queue`, 0, 200);
+  if (!globalIds.includes(subscription.id)) {
+    await redis.lpush(`store:subscriptions:queue`, subscription.id);
+  }
+}
+
+export async function getRedisSubscription(subscriptionId: string): Promise<DailySubscription | null> {
+  const raw = await redis.get(`subscription:${subscriptionId}`);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export async function getUserSubscriptions(userId: string): Promise<DailySubscription[]> {
+  const ids = await redis.lrange(`user:${userId}:subscriptions`, 0, 50);
+  const subs: DailySubscription[] = [];
+  for (const id of ids) {
+    const sub = await getRedisSubscription(id);
+    if (sub) subs.push(sub);
+  }
+  return subs;
+}
+
+export async function updateRedisSubscription(subscription: DailySubscription): Promise<DailySubscription> {
+  subscription.updatedAt = new Date().toISOString();
+  await redis.set(`subscription:${subscription.id}`, JSON.stringify(subscription));
+  return subscription;
+}
+
+export async function deleteRedisSubscription(subscriptionId: string): Promise<boolean> {
+  const deleted = await redis.del(`subscription:${subscriptionId}`);
+  return deleted > 0;
 }

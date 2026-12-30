@@ -107,6 +107,9 @@ export default function RedisInspector({ isOpen, onClose }: RedisInspectorProps)
             <div>
               Orders: <span className="text-emerald-400 font-bold">{data?.counts?.orders || 0}</span>
             </div>
+            <div>
+              Daily Plans: <span className="text-amber-400 font-bold">{data?.counts?.subscriptions || 0}</span>
+            </div>
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import Link from 'next/link';
 import Header from '@/components/Header';
 import CategoryBar from '@/components/CategoryBar';
 import ProductCard from '@/components/ProductCard';
@@ -25,6 +26,7 @@ import {
   Clock,
   Flame,
   CheckCircle2,
+  Sunrise,
 } from 'lucide-react';
 
 export default function HomePage() {
@@ -112,6 +114,14 @@ export default function HomePage() {
 
             {/* Quick Action Badges */}
             <div className="flex flex-wrap items-center gap-2 pt-4">
+              <Link
+                href="/daily"
+                className="bg-[#0C831F] hover:bg-[#0A6B1A] text-white text-xs font-black px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sunrise className="w-4 h-4 text-yellow-300" />
+                <span>Daily Morning Dashboard (6 AM)</span>
+              </Link>
+
               <button
                 onClick={() => setIsPrintStoreOpen(true)}
                 className="bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
@@ -156,6 +166,31 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+
+        {/* Daily Morning Subscription Promo Banner */}
+        {selectedCategory === 'all' && !searchQuery && (
+          <div className="bg-gradient-to-r from-[#1C1C1C] via-zinc-900 to-emerald-950 text-white rounded-3xl p-5 sm:p-6 border border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+            <div className="space-y-1.5 max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300 bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 rounded-full">
+                <Sunrise className="w-3.5 h-3.5" />
+                <span>New • Blinkit Daily Morning (5:30 – 8 AM)</span>
+              </div>
+              <h2 className="text-lg sm:text-xl font-black tracking-tight">
+                Automate your daily milk, bread &amp; biscuits
+              </h2>
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                Pick custom 10-day or 15-day schedules, cancel specific dates in one tap at ₹0 fee, and pay daily using mocked UPI, Web/Debit Card, Credit Card, or Net Banking.
+              </p>
+            </div>
+            <Link
+              href="/daily"
+              className="bg-[#F8CB46] hover:bg-yellow-300 text-black font-black text-xs sm:text-sm px-5 py-3 rounded-2xl shadow-md transition flex items-center justify-center gap-2 shrink-0"
+            >
+              <span>Open Daily Dashboard</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        )}
 
         {/* 1-Click Recipe & Instant Bundles Section (Real Blinkit Feature) */}
         {selectedCategory === 'all' && !searchQuery && (

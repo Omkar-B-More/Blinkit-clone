@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Blinkit Daily Morning Essentials HLD | 30 Dec 2026</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f4f7fa;color:#22364b;font:15px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    main{max-width:1220px;margin:auto;background:#fff;padding:44px 56px 65px;box-shadow:0 2px 32px #213b5012}
+    h1{font-size:34px;line-height:1.15;letter-spacing:-1px;margin:0 0 14px;color:#163a55}
+    h2{font-size:24px;color:#163a55;border-top:2px solid #b8cbd9;margin:46px 0 18px;padding-top:18px}
+    h3{font-size:18px;color:#244760;margin:26px 0 10px}
+    p{margin:12px 0}
+    blockquote{border-left:3px solid #809db0;margin:16px 0;padding:6px 18px;background:#f2f6f8;color:#40576a}
+    table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.5;margin:16px 0 24px;table-layout:auto}
+    th,td{text-align:left;vertical-align:top;border:1px solid #dbe4eb;padding:10px 12px;overflow-wrap:anywhere}
+    th{background:#e7eff5;color:#163a55;font-weight:650}
+    tr:nth-child(even) td{background:#f8fafc}
+    code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em;background:#edf2f6;border-radius:3px;padding:2px 4px;overflow-wrap:anywhere}
+    pre{background:#172b3d;color:#edf5fb;padding:18px;border-radius:6px;overflow:auto;font-size:12.5px;line-height:1.55}
+    pre code{background:transparent;color:inherit;padding:0}
+    a{color:#245c86}
+    .diagram{border:1px solid #dbe4eb;border-radius:10px;margin:22px 0;padding:14px;background:#fcfdff;overflow:auto;text-align:center}
+    .diagram svg{width:100%;height:auto;max-width:1180px}
+    .wide svg{min-width:880px}
+    nav{padding:14px 0;border-bottom:1px solid #dbe4eb;display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px}
+    nav a{text-decoration:none;font-weight:500}
+    nav a:hover{text-decoration:underline}
+    footer{margin-top:34px;padding-top:16px;border-top:1px solid #dbe4eb;font-size:12px;color:#61788a}
+    @media(max-width:700px){main{padding:24px 16px}h1{font-size:27px}table{font-size:11px}th,td{padding:6px}h2{font-size:20px}}
+    @media print{body{background:#fff}main{box-shadow:none;padding:0;max-width:none}nav{display:none}table{font-size:10px}h2{break-after:avoid}tr{break-inside:avoid}.diagram{break-inside:avoid}.wide svg{min-width:0}}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Blinkit Daily Morning Essentials — end-to-end design</h1>
+  <p><strong>30 December 2026</strong><br>Daily Dashboard (<code>/daily</code>) → Mock Payment Gateway → Subscriptions API → Schedule Engine → Redis Store → Store Ops Queue.</p>
+  <blockquote>
+    <p>Engineering &amp; demo reference for the <code>Blinkit-clone</code> Next.js app. Payments are simulated in a mock sandbox (zero real debits). Redis uses a live server if configured via <code>REDIS_URL</code>, or transparently persists via the embedded fallback engine.</p>
+  </blockquote>
+
+  <nav>
+    <a href="#s1">Executive architecture</a>
+    <a href="#s2">End-to-end sequence</a>
+    <a href="#s3">Actions &amp; edge cases</a>
+    <a href="#s4">Statuses &amp; Redis keys</a>
+    <a href="#s5">API payload</a>
+    <a href="#s6">Design safeguards</a>
+    <a href="#s7">Built, not built, roadmap</a>
+  </nav>
+
+  <h2 id="s1">01 / Executive architecture</h2>
+  <p>Instead of forcing customers to reorder milk, bread, and biscuits every morning, the <strong>Daily Morning Essentials Dashboard</strong> (<code>/daily</code>) lets a user configure a recurring early-morning basket once, pick a custom 7 / 10 / 15 / 30-day (or custom start/end) date range, skip specific dates at <strong>₹0</strong>, and pay either on a <strong>Daily Basis</strong> (auto-debit per active morning) or as a <strong>Prepaid Plan</strong>. Every saved plan is persisted in Redis and pushed into <code>store:subscriptions:queue</code> so the upcoming Blinkit Store Ops Dashboard can forecast exact morning dark-store stock by 4:30 AM.</p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 1180 760" style="max-width:1180px">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,0L10,5L0,10z" fill="#47647b"/>
+        </marker>
+        <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,0L10,5L0,10z" fill="#bd8338"/>
+        </marker>
+        <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,0L10,5L0,10z" fill="#a04b4b"/>
+        </marker>
+      </defs>
+
+      <!-- Container: Blinkit Backend -->
+      <rect x="40" y="195" width="830" height="535" rx="14" fill="none" stroke="#9dbbb7" stroke-width="1.3"/>
+      <text x="455" y="217" text-anchor="middle" font-family="Arial" font-size="14" font-weight="400" fill="#111">Blinkit Next.js Backend &amp; Shared Modules (App Router)</text>
+
+      <!-- Container: Outside / External -->
+      <rect x="925" y="195" width="230" height="535" rx="14" fill="none" stroke="#a0b4c6" stroke-width="1.3"/>
+      <text x="1040" y="217" text-anchor="middle" font-family="Arial" font-size="14" font-weight="400" fill="#111">Client Gateways &amp; Ops</text>
+
+      <!-- Top Client Box -->
+      <rect x="285" y="28" width="340" height="68" rx="14" fill="#fff4df" stroke="#bd8338" stroke-width="1.4"/>
+      <text x="455" y="54" text-anchor="middle" font-family="Arial" font-size="13" font-weight="600" fill="#111">Blinkit Web: Daily Morning Dashboard</text>
+      <text x="455" y="70" text-anchor="middle" font-family="Arial" font-size="11.5" fill="#111">/daily (DailyDashboardClient.tsx) + / promo link</text>
+      <text x="455" y="85" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#555">Milk • Bread • Biscuits • Date Grid • 11 PM Cutoff</text>
+
+      <!-- API Row -->
+      <rect x="70" y="236" width="210" height="66" rx="14" fill="#eaf3ee" stroke="#5b8c78" stroke-width="1.3"/>
+      <text x="175" y="259" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">Products Catalog</text>
+      <text x="175" y="274" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">GET /api/products</text>
+      <text x="175" y="289" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#444">dairy + bakery (6 new items)</text>
+
+      <rect x="345" y="236" width="220" height="66" rx="14" fill="#eaf3ee" stroke="#5b8c78" stroke-width="1.3"/>
+      <text x="455" y="259" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">POST /api/subscriptions</text>
+      <text x="455" y="274" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">validates user &amp; date range,</text>
+      <text x="455" y="289" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">creates ledger, saves to Redis</text>
+
+      <rect x="630" y="236" width="210" height="66" rx="14" fill="#eaf3ee" stroke="#5b8c78" stroke-width="1.3"/>
+      <text x="735" y="259" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">GET /api/subscriptions</text>
+      <text x="735" y="274" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">loads active plans, ledger</text>
+      <text x="735" y="289" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">&amp; payment receipts by userId</text>
+
+      <!-- Middle Processing Row -->
+      <rect x="340" y="365" width="230" height="68" rx="14" fill="#eaf3ee" stroke="#5b8c78" stroke-width="1.3"/>
+      <text x="455" y="390" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">1. Schedule &amp; Ledger Engine</text>
+      <text x="455" y="405" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">src/lib/subscriptions.ts</text>
+      <text x="455" y="420" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#444">daily / alt / weekdays / weekends</text>
+
+      <rect x="340" y="505" width="230" height="68" rx="14" fill="#eaf3ee" stroke="#5b8c78" stroke-width="1.3"/>
+      <text x="455" y="530" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">2. PATCH /api/subscriptions/[id]</text>
+      <text x="455" y="545" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">toggle skip, pause/resume,</text>
+      <text x="455" y="560" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">restore days, pay_day</text>
+
+      <rect x="340" y="642" width="230" height="66" rx="14" fill="#ebe7fa" stroke="#7466a8" stroke-width="1.3"/>
+      <text x="455" y="667" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">3. Redis Status &amp; Inspector</text>
+      <text x="455" y="682" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">GET /api/redis-status</text>
+      <text x="455" y="697" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#444">users, orders &amp; Daily Plans count</text>
+
+      <!-- Recalculation helper box -->
+      <rect x="635" y="505" width="200" height="68" rx="14" fill="#ebe7fa" stroke="#7466a8" stroke-width="1.3"/>
+      <text x="735" y="528" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">recalculateSubscription</text>
+      <text x="735" y="543" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">recomputes active days,</text>
+      <text x="735" y="558" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">paid total &amp; ₹0 skips</text>
+
+      <!-- Redis DB Cylinder -->
+      <path d="M68,468 C68,454 272,454 272,468 V592 C272,606 68,606 68,592 Z" fill="#edf4f8" stroke="#64839b" stroke-width="1.4"/>
+      <path d="M68,468 C68,482 272,482 272,468" fill="none" stroke="#64839b" stroke-width="1.4"/>
+      <text x="170" y="506" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">Redis Store (ioredis)</text>
+      <text x="170" y="524" text-anchor="middle" font-family="Arial" font-size="10.8" fill="#111">subscription:{id}</text>
+      <text x="170" y="540" text-anchor="middle" font-family="Arial" font-size="10.8" fill="#111">user:{id}:subscriptions</text>
+      <text x="170" y="556" text-anchor="middle" font-family="Arial" font-size="10.8" fill="#111">store:subscriptions:queue</text>
+      <text x="170" y="575" text-anchor="middle" font-family="Arial" font-size="9.8" fill="#556">+ .redis_mock_db.json fallback</text>
+
+      <!-- Outside Boxes -->
+      <rect x="940" y="242" width="200" height="62" rx="14" fill="#edf4f8" stroke="#64839b" stroke-width="1.3"/>
+      <text x="1040" y="268" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">Clerk Phone Auth</text>
+      <text x="1040" y="284" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">AuthModal + /api/user</text>
+
+      <rect x="940" y="362" width="200" height="74" rx="14" fill="#f6e9ea" stroke="#a8656b" stroke-width="1.3"/>
+      <text x="1040" y="387" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">Mock Payment Sandbox</text>
+      <text x="1040" y="403" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">UPI • Web/Debit Card</text>
+      <text x="1040" y="418" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">Credit Card • Net Banking</text>
+
+      <rect x="940" y="508" width="200" height="62" rx="14" fill="#f6e9ea" stroke="#a8656b" stroke-width="1.3"/>
+      <text x="1040" y="534" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">Refund &amp; Receipt Log</text>
+      <text x="1040" y="550" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">REF_BLK_* / TXN_DAY_*</text>
+
+      <rect x="940" y="642" width="200" height="66" rx="14" fill="#fff4df" stroke="#bd8338" stroke-width="1.3"/>
+      <text x="1040" y="667" text-anchor="middle" font-family="Arial" font-size="12.5" font-weight="600" fill="#111">Store Ops Dashboard</text>
+      <text x="1040" y="683" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">Dark Store #042 (planned)</text>
+      <text x="1040" y="698" text-anchor="middle" font-family="Arial" font-size="10.2" fill="#555">4:30 AM pre-pack forecast</text>
+
+      <!-- Arrows: Client <-> Backend -->
+      <path d="M318,96 C210,115 175,165 175,234" fill="none" stroke="#bd8338" stroke-width="1.4" marker-end="url(#b)"/>
+      <rect x="148" y="138" width="110" height="15" fill="#fcfdff"/>
+      <text x="203" y="149" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">① pick essentials</text>
+
+      <path d="M430,97 V234" fill="none" stroke="#bd8338" stroke-width="1.4" marker-end="url(#b)"/>
+      <rect x="372" y="152" width="116" height="15" fill="#fcfdff"/>
+      <text x="430" y="163" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">② activate plan</text>
+
+      <path d="M482,235 V99" fill="none" stroke="#bd8338" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#b)"/>
+      <rect x="488" y="122" width="102" height="15" fill="#fcfdff"/>
+      <text x="539" y="133" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">③ TXN receipt</text>
+
+      <path d="M600,96 C695,115 735,165 735,234" fill="none" stroke="#bd8338" stroke-width="1.4" marker-end="url(#b)"/>
+      <rect x="678" y="140" width="108" height="15" fill="#fcfdff"/>
+      <text x="732" y="151" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">⑧ load my plans</text>
+
+      <!-- Internal Flow Arrows -->
+      <path d="M455,303 V363" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#a)"/>
+      <rect x="394" y="325" width="122" height="15" fill="#fcfdff"/>
+      <text x="455" y="336" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">build dates &amp; ledger</text>
+
+      <path d="M340,400 C275,410 230,432 208,458" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#a)"/>
+      <rect x="206" y="405" width="110" height="15" fill="#fcfdff"/>
+      <text x="261" y="416" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">save subscription</text>
+
+      <path d="M340,540 H275" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#a)"/>
+      <rect x="280" y="521" width="52" height="15" fill="#fcfdff"/>
+      <text x="306" y="532" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#111">update</text>
+
+      <path d="M735,303 V503" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#a)"/>
+      <rect x="692" y="325" width="88" height="15" fill="#fcfdff"/>
+      <text x="736" y="336" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#111">ledger read</text>
+
+      <path d="M635,539 H572" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#a)"/>
+      <rect x="577" y="520" width="54" height="15" fill="#fcfdff"/>
+      <text x="604" y="531" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#111">totals</text>
+
+      <path d="M455,574 V640" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#a)"/>
+      <rect x="415" y="600" width="80" height="15" fill="#fcfdff"/>
+      <text x="455" y="611" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#111">live key count</text>
+
+      <path d="M272,580 C300,625 320,660 338,672" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#a)"/>
+      <rect x="242" y="638" width="84" height="15" fill="#fcfdff"/>
+      <text x="284" y="649" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#111">keys &amp; JSON</text>
+
+      <!-- External Arrows -->
+      <path d="M565,273 H938" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#a)"/>
+      <rect x="752" y="254" width="128" height="15" fill="#fcfdff"/>
+      <text x="816" y="265" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">verify userId exists</text>
+
+      <path d="M570,388 H938" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#a)"/>
+      <rect x="692" y="369" width="152" height="15" fill="#fcfdff"/>
+      <text x="768" y="380" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">④ mock charge / mandate</text>
+
+      <path d="M938,415 H572" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#a)"/>
+      <rect x="688" y="418" width="160" height="15" fill="#fcfdff"/>
+      <text x="768" y="429" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">⑤ success / TXN_DAILY_*</text>
+
+      <path d="M572,556 C700,556 800,539 938,539" fill="none" stroke="#a04b4b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#r)"/>
+      <rect x="780" y="518" width="136" height="15" fill="#fcfdff"/>
+      <text x="848" y="529" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">⑥ ₹0 skip / refund log</text>
+
+      <path d="M570,675 H938" fill="none" stroke="#bd8338" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#b)"/>
+      <rect x="652" y="656" width="212" height="15" fill="#fcfdff"/>
+      <text x="758" y="667" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">⑦ queue ready for Store Ops pull</text>
+    </svg>
+  </div>
+  <p>Solid lines are requests or writes; dashed lines are replies, reads, or downstream queue feeds. Follow ① to ⑧.</p>
+
+  <h2 id="s2">02 / End-to-end sequence</h2>
+  <div class="diagram wide">
+    <svg viewBox="0 0 1120 980" style="max-width:1180px">
+      <defs>
+        <marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+          <path d="M0,0L10,5L0,10z" fill="#47647b"/>
+        </marker>
+      </defs>
+
+      <!-- Lifelines -->
+      <line x1="90" y1="50" x2="90" y2="965" stroke="#c3d0db" stroke-dasharray="3,4"/>
+      <rect x="15" y="13" width="150" height="34" rx="14" fill="#fff4df" stroke="#bd8338" stroke-width="1.3"/>
+      <text x="90" y="34" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#111">Daily UI (/daily)</text>
+
+      <line x1="275" y1="50" x2="275" y2="965" stroke="#c3d0db" stroke-dasharray="3,4"/>
+      <rect x="200" y="13" width="150" height="34" rx="14" fill="#f6e9ea" stroke="#a8656b" stroke-width="1.3"/>
+      <text x="275" y="34" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#111">Payment Modal</text>
+
+      <line x1="465" y1="50" x2="465" y2="965" stroke="#c3d0db" stroke-dasharray="3,4"/>
+      <rect x="390" y="13" width="150" height="34" rx="14" fill="#eaf3ee" stroke="#5b8c78" stroke-width="1.3"/>
+      <text x="465" y="34" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#111">Subscriptions API</text>
+
+      <line x1="655" y1="50" x2="655" y2="965" stroke="#c3d0db" stroke-dasharray="3,4"/>
+      <rect x="580" y="13" width="150" height="34" rx="14" fill="#ebe7fa" stroke="#7466a8" stroke-width="1.3"/>
+      <text x="655" y="34" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#111">Schedule Engine</text>
+
+      <line x1="845" y1="50" x2="845" y2="965" stroke="#c3d0db" stroke-dasharray="3,4"/>
+      <rect x="770" y="13" width="150" height="34" rx="14" fill="#edf4f8" stroke="#64839b" stroke-width="1.3"/>
+      <text x="845" y="34" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#111">Redis Store</text>
+
+      <line x1="1025" y1="50" x2="1025" y2="965" stroke="#c3d0db" stroke-dasharray="3,4"/>
+      <rect x="950" y="13" width="150" height="34" rx="14" fill="#fff4df" stroke="#bd8338" stroke-width="1.3"/>
+      <text x="1025" y="34" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#111">Store Ops Queue</text>
+
+      <!-- Band 1 -->
+      <rect x="20" y="80" width="1080" height="22" rx="5" fill="#e7eff5"/>
+      <text x="560" y="95" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#163a55">1. Configure morning basket &amp; custom date range (client-side preview)</text>
+
+      <path d="M90,128 H652" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="235" y="112" width="272" height="14" fill="#fcfdff"/>
+      <text x="371" y="122" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">select Milk/Bread/Biscuits + 10/15/30d or custom</text>
+
+      <path d="M655,160 H93" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#sa)"/>
+      <rect x="255" y="144" width="232" height="14" fill="#fcfdff"/>
+      <text x="371" y="154" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">scheduledDates[] + ₹/day subtotal</text>
+
+      <path d="M90,192 H652" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="220" y="176" width="302" height="14" fill="#fcfdff"/>
+      <text x="371" y="186" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">toggle skip dates / Skip Sundays / Vacation Range</text>
+
+      <!-- Band 2 -->
+      <rect x="20" y="222" width="1080" height="22" rx="5" fill="#e7eff5"/>
+      <text x="560" y="237" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#163a55">2. Mock payment checkout &amp; Redis activation</text>
+
+      <path d="M90,270 H272" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="112" y="254" width="142" height="14" fill="#fcfdff"/>
+      <text x="183" y="264" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">click Pay &amp; Activate</text>
+
+      <path d="M275,302 H275" fill="none"/>
+      <rect x="190" y="286" width="170" height="18" rx="4" fill="#f6e9ea" stroke="#c89297"/>
+      <text x="275" y="299" text-anchor="middle" font-family="Arial" font-size="10.2" fill="#4b2226">UPI / Debit / Credit / NetBank</text>
+
+      <path d="M275,336 H462" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="292" y="320" width="152" height="14" fill="#fcfdff"/>
+      <text x="368" y="330" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">POST /api/subscriptions</text>
+
+      <path d="M465,368 H842" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="572" y="352" width="166" height="14" fill="#fcfdff"/>
+      <text x="655" y="362" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">verify user:{userId} exists</text>
+
+      <path d="M465,400 H652" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="478" y="384" width="164" height="14" fill="#fcfdff"/>
+      <text x="560" y="394" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">buildDailyLedger + TXN id</text>
+
+      <path d="M465,432 H842" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="546" y="416" width="218" height="14" fill="#fcfdff"/>
+      <text x="655" y="426" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">SET subscription:{id} + LPUSH user</text>
+
+      <path d="M465,464 H1022" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="642" y="448" width="204" height="14" fill="#fcfdff"/>
+      <text x="744" y="458" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">LPUSH store:subscriptions:queue</text>
+
+      <path d="M465,496 H93" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#sa)"/>
+      <rect x="172" y="480" width="212" height="14" fill="#fcfdff"/>
+      <text x="278" y="490" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">200 success + receipt + Active Plans</text>
+
+      <!-- Band 3 -->
+      <rect x="20" y="528" width="1080" height="22" rx="5" fill="#e7eff5"/>
+      <text x="560" y="543" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#163a55">3. Cancel / skip or restore a specific date on an active plan</text>
+
+      <path d="M90,576 H462" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="150" y="560" width="254" height="14" fill="#fcfdff"/>
+      <text x="277" y="570" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">PATCH /api/subscriptions/[id] toggle_skip_date</text>
+
+      <path d="M465,608 H652" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="478" y="592" width="164" height="14" fill="#fcfdff"/>
+      <text x="560" y="602" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">recalculate (₹0 / refund)</text>
+
+      <path d="M465,640 H842" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="572" y="624" width="166" height="14" fill="#fcfdff"/>
+      <text x="655" y="634" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">SET updated subscription</text>
+
+      <path d="M465,672 H93" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#sa)"/>
+      <rect x="156" y="656" width="242" height="14" fill="#fcfdff"/>
+      <text x="277" y="666" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">updated ledger + REF_BLK_* if prepaid</text>
+
+      <!-- Band 4 -->
+      <rect x="20" y="704" width="1080" height="22" rx="5" fill="#e7eff5"/>
+      <text x="560" y="719" text-anchor="middle" font-family="Arial" font-size="12" font-weight="600" fill="#163a55">4. Settle a scheduled daily bill manually &amp; inspect live DB</text>
+
+      <path d="M90,752 H272" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="108" y="736" width="150" height="14" fill="#fcfdff"/>
+      <text x="183" y="746" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">click Pay Day on date</text>
+
+      <path d="M275,784 H462" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="308" y="768" width="122" height="14" fill="#fcfdff"/>
+      <text x="369" y="778" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">PATCH action: pay_day</text>
+
+      <path d="M465,816 H842" fill="none" stroke="#47647b" stroke-width="1.4" marker-end="url(#sa)"/>
+      <rect x="546" y="800" width="218" height="14" fill="#fcfdff"/>
+      <text x="655" y="810" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">mark PAID + prepend TXN_DAY_*</text>
+
+      <path d="M465,848 H93" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#sa)"/>
+      <rect x="184" y="832" width="188" height="14" fill="#fcfdff"/>
+      <text x="278" y="842" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">ledger + amountPaidSoFar sync</text>
+
+      <path d="M90,884 H842" fill="none" stroke="#47647b" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#sa)"/>
+      <rect x="342" y="868" width="252" height="14" fill="#fcfdff"/>
+      <text x="468" y="878" text-anchor="middle" font-family="Arial" font-size="11" fill="#111">GET /api/redis-status (Redis DB Inspector)</text>
+
+      <path d="M845,920 H1022" fill="none" stroke="#bd8338" stroke-width="1.4" stroke-dasharray="6,4" marker-end="url(#sa)"/>
+      <rect x="852" y="904" width="164" height="14" fill="#fcfdff"/>
+      <text x="934" y="914" text-anchor="middle" font-family="Arial" font-size="10.5" fill="#111">4:30 AM forecast (planned)</text>
+    </svg>
+  </div>
+
+  <h2 id="s3">03 / Actions &amp; edge cases</h2>
+  <table>
+    <tr>
+      <th>Case</th>
+      <th>What the app does</th>
+      <th>What the user sees</th>
+    </tr>
+    <tr>
+      <td>Guest clicks <strong>Login &amp; Activate Daily Plan</strong></td>
+      <td>Blocks checkout before hitting <code>POST /api/subscriptions</code> and opens <code>AuthModal</code>; keeps selected items &amp; dates in client state</td>
+      <td>All selected milk, bread, biscuits, and skipped dates remain intact after phone login</td>
+    </tr>
+    <tr>
+      <td>User selects <strong>Daily Basis</strong> billing</td>
+      <td>Charges Day 1 only (<code>TXN_DAILY_*</code>) with <code>status: "mandate_active"</code>; remaining active mornings are marked <code>scheduled</code></td>
+      <td>Due Today = 1 day subtotal; remaining days show <strong>DUE ₹X</strong> with one-tap <strong>Pay Day</strong> button</td>
+    </tr>
+    <tr>
+      <td>User selects <strong>Prepaid Plan</strong> billing</td>
+      <td>Charges <code>activeDays × dailyAmount</code> once (delivery fee ₹0); marks all active dates <code>paid</code></td>
+      <td>Receipt shows total active morning deliveries covered</td>
+    </tr>
+    <tr>
+      <td>User skips an unpaid/scheduled date</td>
+      <td>Adds date to <code>skippedDates[]</code>; sets ledger entry amount to <code>0</code> and recalculates totals</td>
+      <td>Tile turns rose with <strong>SKIPPED ₹0</strong> and savings counter increases</td>
+    </tr>
+    <tr>
+      <td>User cancels a date that was already paid</td>
+      <td>Ledger flips to <code>refunded</code> (₹0) and prepends a mock <code>REF_BLK_*</code> refund entry to <code>payments[]</code></td>
+      <td>Tile shows <strong>REFUNDED</strong>; Payment Ledger logs <code>+₹amount</code> credit</td>
+    </tr>
+    <tr>
+      <td>All dates skipped in builder</td>
+      <td>Blocked on both client and API (<code>400 At least one delivery date must remain active</code>)</td>
+      <td>Toast asks user to keep at least one active delivery date</td>
+    </tr>
+    <tr>
+      <td>User clicks <strong>Skip Sundays</strong> / <strong>Vacation Range</strong></td>
+      <td>Bulk-adds matching dates inside <code>scheduledDates</code> to <code>skippedDates</code></td>
+      <td>One tap cancels multiple mornings with toast summary</td>
+    </tr>
+    <tr>
+      <td>User pauses a plan</td>
+      <td><code>PATCH set_status: "paused"</code> sets unpaid upcoming ledger entries to <code>paused</code> (₹0)</td>
+      <td>Plan badge switches to <strong>PAUSED</strong>; can resume anytime</td>
+    </tr>
+    <tr>
+      <td>Out-of-stock morning item (e.g. Nandini Tetra Pack)</td>
+      <td><code>updateProductQty</code> ignores items with <code>inStock: false</code></td>
+      <td>Disabled card with red <strong>Out of Stock</strong> pill</td>
+    </tr>
+    <tr>
+      <td>Standalone Redis server not running</td>
+      <td><code>LocalRedisFallback</code> transparently reads/writes <code>.redis_mock_db.json</code></td>
+      <td>Zero crashes; Redis DB Inspector still shows live keys &amp; Daily Plans count</td>
+    </tr>
+  </table>
+
+  <h2 id="s4">04 / Statuses &amp; Redis keys</h2>
+  <table>
+    <tr>
+      <th>Level</th>
+      <th>Values / Key Pattern</th>
+      <th>Purpose</th>
+    </tr>
+    <tr>
+      <td>Subscription status</td>
+      <td><code>active</code>, <code>paused</code>, <code>cancelled</code>, <code>completed</code></td>
+      <td>Controls whether upcoming mornings are scheduled or paused</td>
+    </tr>
+    <tr>
+      <td>Daily ledger entry</td>
+      <td><code>paid</code>, <code>scheduled</code>, <code>skipped</code>, <code>paused</code>, <code>refunded</code></td>
+      <td>Per-date billing state rendered on the interactive date grid</td>
+    </tr>
+    <tr>
+      <td>Payment record</td>
+      <td><code>success</code>, <code>mandate_active</code>, <code>refunded</code></td>
+      <td>Shown in the Payment Ledger tab with transaction reference</td>
+    </tr>
+    <tr>
+      <td>Payment methods</td>
+      <td><code>upi</code>, <code>debit_card</code>, <code>credit_card</code>, <code>net_banking</code></td>
+      <td>Validated mock forms in <code>DailyPaymentModal.tsx</code></td>
+    </tr>
+    <tr>
+      <td>Redis: Plan JSON</td>
+      <td><code>subscription:{subId}</code> (String/JSON)</td>
+      <td>Full subscription document including items, ledger &amp; payments</td>
+    </tr>
+    <tr>
+      <td>Redis: User Index</td>
+      <td><code>user:{userId}:subscriptions</code> (List)</td>
+      <td>Newest-first list of a customer&apos;s morning plans</td>
+    </tr>
+    <tr>
+      <td>Redis: Ops Queue</td>
+      <td><code>store:subscriptions:queue</code> (List)</td>
+      <td>Global feed for Dark Store #042 pre-pack forecasting</td>
+    </tr>
+  </table>
+
+  <h2 id="s5">05 / API payload (POST /api/subscriptions)</h2>
+  <p><code>POST /api/subscriptions</code> validates the user in Redis, computes <code>scheduledDates</code> on the server, generates a mock transaction ID, builds the initial <code>dailyLedger</code>, and writes to all three Redis keys.</p>
+  <pre><code>{
+  "userId": "usr_1794815285818_718",
+  "planName": "Morning Milk, Bread &amp; Biscuits",
+  "items": [
+    { "product": { "id": "prod-milk-amul-taaza", "price": 27, "weight": "500 ml" }, "quantity": 1 },
+    { "product": { "id": "prod-bread-harvest-white", "price": 45, "weight": "400 g" }, "quantity": 1 },
+    { "product": { "id": "prod-biscuit-parle-g", "price": 30, "weight": "250 g" }, "quantity": 1 }
+  ],
+  "startDate": "2026-12-31",
+  "endDate": "2027-01-14",
+  "frequency": "daily",                  // "daily" | "alternate" | "weekdays" | "weekends"
+  "skippedDates": ["2027-01-03"],        // cancelled dates (₹0 billed)
+  "deliverySlot": "6:00 AM – 7:00 AM",   // "5:30–6:30" | "6:00–7:00" | "7:00–8:00"
+  "dropPreference": "silent_drop",       // "silent_drop" | "ring_bell" | "hand_over"
+  "billingMode": "daily",                // "daily" (auto-pay/day) | "prepaid"
+  "paymentMethod": "upi",                // "upi" | "debit_card" | "credit_card" | "net_banking"
+  "paymentMethodLabel": "Google Pay (customer@okaxis)",
+  "deliveryAddress": { "label": "Home", "flat": "...", "area": "Bellandur", "pincode": "560103" }
+}</code></pre>
+
+  <h2 id="s6">06 / Design safeguards</h2>
+  <table>
+    <tr>
+      <th>Safeguard</th>
+      <th>What it protects against</th>
+    </tr>
+    <tr>
+      <td>Local <code>YYYY-MM-DD</code> date helpers (<code>src/lib/subscriptions.ts</code>)</td>
+      <td>Prevents UTC timezone shifts (IST +05:30 shifting dates backward by 1 day)</td>
+    </tr>
+    <tr>
+      <td><code>useEffect</code> date initialization on <code>/daily</code></td>
+      <td>Prevents Next.js 16 <code>cacheComponents</code> prerender errors from <code>new Date()</code> in Client Components</td>
+    </tr>
+    <tr>
+      <td>Server-side schedule &amp; total recalculation</td>
+      <td>Single source of truth for <code>dailyAmount</code>, <code>activeDaysCount</code>, and <code>amountPaidSoFar</code></td>
+    </tr>
+    <tr>
+      <td>Idempotent list pushes (<code>!existingIds.includes(id)</code>)</td>
+      <td>Avoids duplicate plan IDs inside <code>user:{id}:subscriptions</code> or <code>store:subscriptions:queue</code></td>
+    </tr>
+    <tr>
+      <td>Explicit Mock Sandbox banner &amp; validation</td>
+      <td>Honest demo checkout with format checks for UPI IDs, card numbers/expiry/CVV, and bank selection</td>
+    </tr>
+    <tr>
+      <td>Zero-charge &amp; automatic mock refund on skip</td>
+      <td>Skips never charge ₹ in daily mode, and prepaid skips record a <code>REF_BLK_*</code> refund entry</td>
+    </tr>
+  </table>
+
+  <h2 id="s7">07 / Built, not built, roadmap</h2>
+  <table>
+    <tr>
+      <th>Component</th>
+      <th>State on 30 Dec 2026</th>
+    </tr>
+    <tr>
+      <td>Morning Essentials Catalog (6 bakery items + Amul Gold Full Cream Milk)</td>
+      <td>Built in <code>src/data/products.ts</code> and served via <code>/api/products</code></td>
+    </tr>
+    <tr>
+      <td>Daily Morning Dashboard (<code>/daily</code>) + Header &amp; Home banner links</td>
+      <td>Built in <code>DailyDashboardClient.tsx</code>; verified HTTP 200 and clean <code>npm run build</code></td>
+    </tr>
+    <tr>
+      <td>Mock Payment Modal (UPI, Web/Debit Card, Credit Card, Net Banking)</td>
+      <td>Built in <code>DailyPaymentModal.tsx</code>; reused for both plan activation &amp; single-day <code>Pay Day</code></td>
+    </tr>
+    <tr>
+      <td>Redis subscription persistence &amp; Inspector counter</td>
+      <td>Built in <code>src/lib/redis.ts</code>, <code>/api/subscriptions</code>, <code>/api/subscriptions/[id]</code>, and <code>RedisInspector.tsx</code></td>
+    </tr>
+    <tr>
+      <td>Real payment gateway (Razorpay / Cashfree UPI AutoPay)</td>
+      <td><strong>Not built</strong> — intentionally mocked for safe sandbox demos</td>
+    </tr>
+    <tr>
+      <td>Automated 4:00 AM daily billing cron &amp; 11:00 PM backend cutoff lock</td>
+      <td><strong>Roadmap</strong> — currently live countdown timer is shown in UI; manual <code>Pay Day</code> works anytime</td>
+    </tr>
+    <tr>
+      <td>Connected Store Ops Dashboard (<code>store:subscriptions:queue</code>)</td>
+      <td><strong>Next milestone</strong> — queue already populated on every new plan</td>
+    </tr>
+    <tr>
+      <td>Smart add-ons (Morning Wallet auto top-up, bottle return credits, extra tomorrow boost)</td>
+      <td>Documented in the <strong>Smart Ideas</strong> tab inside <code>/daily</code></td>
+    </tr>
+  </table>
+
+  <footer>
+    Blinkit Clone — Daily Morning Essentials HLD • Source: <code>src/app/daily/page.tsx</code>, <code>src/components/DailyDashboardClient.tsx</code>, <code>src/components/DailyPaymentModal.tsx</code>, <code>src/lib/subscriptions.ts</code>, <code>src/app/api/subscriptions/*</code> • Deployed on Vercel: <a href="https://blinkit-app-zeta.vercel.app/daily" target="_blank" rel="noreferrer">blinkit-app-zeta.vercel.app/daily</a>
+  </footer>
+</main>
+</body>
+</html>
